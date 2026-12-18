@@ -22,7 +22,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic","Hir
 header{margin-bottom:12px}
 h1{font-size:31px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:900}
 .tray{position:relative;background:var(--tray);border-radius:20px;padding:10px;box-shadow:inset 0 3px 12px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.07)}
-.fig{position:relative;width:100%;height:clamp(380px,60vh,620px)}
+.fig{position:relative;width:100%;height:clamp(380px,60vh,620px);height:clamp(380px,60svh,620px)}
 .fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none;border-radius:12px;-webkit-user-select:none;user-select:none}
 .transport{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;margin-top:14px}
 #play{min-width:120px;font-size:17px}
@@ -92,7 +92,7 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:0 14px;bord
 }
 @media(max-width:600px){
   .tray{padding:6px;border-radius:14px}
-  .fig{height:clamp(360px,56vh,520px)}
+  .fig{height:clamp(360px,56vh,520px);height:clamp(360px,56svh,520px)}
   .transport{gap:4px 16px}
   .transport #play{flex:0 0 34%;min-width:0}
   .transport #autobtn{flex:1 1 0;font-size:14px;padding:0 10px}
@@ -227,7 +227,7 @@ function audioOn(){
   try{AC=new C()}catch(e){AC=null;return false}
   const m=AC.createGain();m.gain.value=S.vol;
   const comp=AC.createDynamicsCompressor();comp.threshold.value=-12;comp.ratio.value=3;m.connect(comp);comp.connect(AC.destination);
-  const rv=AC.createConvolver();rv.buffer=impulse(2.4);const rg=AC.createGain();rg.gain.value=.28;rv.connect(rg);rg.connect(m);
+  const rv=AC.createConvolver();rv.buffer=impulse(1.8);const rg=AC.createGain();rg.gain.value=.28;rv.connect(rg);rg.connect(m);
   const sfx=AC.createGain();sfx.connect(m);sfx.connect(rv);
   const dry=AC.createGain();dry.connect(m);const ds=AC.createGain();ds.gain.value=.12;dry.connect(ds);ds.connect(rv);
   const pad=AC.createGain();pad.gain.value=S.bgm?S.bvol:0;pad.connect(m);const pr=AC.createGain();pr.gain.value=.7;pad.connect(pr);pr.connect(rv);
@@ -327,10 +327,14 @@ function play(){
 function setBpm(v){const t=now(),p=posAt(t);S.bpm=v;anchorP=p;anchorT=t;$('#bpmv').textContent=v;save()}
 
 /* ---------- drawing ---------- */
-const cv=$('#cv'),cx=cv.getContext('2d');let W=0,H=0,dpr=1,gut=56,lx=0,lw=0,floorY=0,gH=0,top=0,maxH=0,br=14;
-function resize(){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;dpr=Math.min(3,Math.max(1,(window.devicePixelRatio||1)*SC));cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);W=w;H=h;
+const cv=$('#cv');let cx=cv.getContext('2d');let W=0,H=0,dpr=1,gut=56,lx=0,lw=0,floorY=0,gH=0,top=0,maxH=0,br=14;
+let qLevel=0,lastRW=0,lastRH=0,lastDpr=0;const QMUL=[1,.75,.55];
+const bgc=document.createElement('canvas'),bx2=bgc.getContext('2d');let bgSig='';
+function resize(force){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=Math.max(1,Math.min(2,window.devicePixelRatio||1)*SC*QMUL[qLevel]);
+  if(!force&&Math.abs(w-lastRW)<1&&Math.abs(h-lastRH)<4&&d===lastDpr)return;lastRW=w;lastRH=h;lastDpr=d;dpr=d;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bgc.width=cv.width;bgc.height=cv.height;bgSig='';W=w;H=h;
   gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5}
-const ro=new ResizeObserver(resize);ro.observe(cv);
+const ro=new ResizeObserver(()=>resize());ro.observe(cv);
 const tierY=i=>floorY-br-maxH*i/NT;
 function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
 // thickness shows pitch: lowest note (D3) is the thickest slab, highest (D6) the thinnest
@@ -350,16 +354,14 @@ function ground(i,c,t,dt){
   else if(m==='sand'){cx.fillStyle='#d8b878';cx.fillRect(x,y,w,h);cx.fillStyle='rgba(120,85,40,.35)';for(let j=0;j<40;j++){const sx=(j*37.3)%w,sy=(j*17.7)%h;cx.fillRect(x+sx,y+sy,2,2)}cx.fillStyle='rgba(255,240,210,'+(.3*k)+')';cx.fillRect(x,y,w,h)}
   else{cx.fillStyle='#6b3346';cx.fillRect(x,y,w,h);cx.fillStyle='rgba(255,255,255,.06)';for(let j=0;j<w;j+=5)cx.fillRect(x+j,y,2,h);cx.fillStyle='rgba(255,230,240,'+(.15*k)+')';cx.fillRect(x,y,w,h)}
   cx.restore();
-  cx.fillStyle='rgba(244,233,216,.9)';cx.font='700 '+(lw<80?12:13)+'px "Zen Maru Gothic",sans-serif';cx.textAlign='center';cx.textBaseline='middle';
-  const ly=floorY+gH+16;cx.lineWidth=4;cx.strokeStyle='rgba(22,13,8,.7)';cx.strokeText(MATN[m],x+w/2,ly);cx.fillText(MATN[m],x+w/2,ly);
-  cx.fillStyle=c.mute?'rgba(205,184,158,.5)':'#f4e9d8';cx.font='900 '+(lw<80?15:17)+'px "Zen Maru Gothic",sans-serif';cx.fillText(nname(c.note),x+w/2,ly+21);
 }
 function burst(i,c){if(RM)return;const x=lx+i*lw+lw/2,y=floorY,m=c.mat;
   const col=m==='water'?'#bfe6ff':m==='sand'?'#e8cc90':m==='glass'?'#ffffff':m==='wood'?'#c89060':BALL[i];
   const n=m==='sand'||m==='water'?10:m==='glass'?8:5;
-  for(let j=0;j<n;j++){const a=-Math.PI*(.15+.7*Math.random()),s=60+Math.random()*(m==='water'?200:120);parts.push({x:x+(Math.random()-.5)*br,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5,col,sz:m==='glass'?1.5:2+Math.random()*2})}}
+  for(let j=0;j<(qLevel?Math.ceil(n/2):n);j++){const a=-Math.PI*(.15+.7*Math.random()),s=60+Math.random()*(m==='water'?200:120);parts.push({x:x+(Math.random()-.5)*br,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5,col,sz:m==='glass'?1.5:2+Math.random()*2})}}
 const SOUND={wood:'コン',metal:'キン',skin:'ドン',water:'ポチャ',glass:'チリン',string:'ビン',sand:'サッ',felt:'ポフ'};
-function mixc(a,b,k){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
+const MIXC={};function mixc(a,b,k){const key=a+b+k;if(MIXC[key])return MIXC[key];return MIXC[key]=mixc0(a,b,k)}
+function mixc0(a,b,k){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
 function frog(i,x,y,R,o){
   const col=o.sleep?'#8a7a68':BALL[i],dark=mixc(o.sleep?'#8a7a68':BALL[i],'#160d08',.35),belly=mixc(o.sleep?'#8a7a68':BALL[i],'#fbf4e8',.6),ink='#1f140c';
   cx.save();cx.translate(x,y);cx.rotate(o.rot);cx.scale(o.sx,o.sy);
@@ -395,19 +397,26 @@ function frog(i,x,y,R,o){
 }
 function noteGlyph(i,x,y,h,col){const g=GLY[i],k=h/40;cx.save();cx.translate(x-g.w*k/2,y-h/2);cx.scale(k,k);cx.fillStyle=col;cx.fill(GP[i],'evenodd');if(!i){cx.strokeStyle=col;cx.lineWidth=2.2;cx.lineJoin='round';cx.stroke(GP[i])}
   if(g.t){cx.font='900 16px "Zen Maru Gothic",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('3',5,7)}cx.restore()}
-function draw(t,dt){
-  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
-  const p=posAt(t),dTier=drag&&drag.on?drag.tier:-1;
-  // tier guides
+// the parts that only change when a setting changes, drawn into an offscreen layer
+function drawStatic(){const g=cx;cx=bx2;cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,bgc.width,bgc.height);cx.setTransform(dpr,0,0,dpr,0,0);
   cx.textAlign='right';cx.textBaseline='middle';
-  for(let i=1;i<=NT;i++){const y=tierY(i),hot=i===dTier;cx.strokeStyle=hot?'rgba(255,247,230,.8)':'rgba(244,233,216,.07)';cx.lineWidth=hot?2:1;cx.beginPath();cx.moveTo(lx,y);cx.lineTo(W-10,y);cx.stroke();
-    noteGlyph(i,lx-gut/2,y,Math.min(hot?30:26,maxH/NT*(hot?1:.86)),hot?'#f4e9d8':'rgba(205,184,158,.8)')}
-  S.ch.forEach((c,i)=>{
-    const x0=lx+i*lw;
+  for(let i=1;i<=NT;i++){const y=tierY(i);cx.strokeStyle='rgba(244,233,216,.07)';cx.lineWidth=1;cx.beginPath();cx.moveTo(lx,y);cx.lineTo(W-10,y);cx.stroke();noteGlyph(i,lx-gut/2,y,Math.min(26,maxH/NT*.86),'rgba(205,184,158,.8)')}
+  S.ch.forEach((c,i)=>{const x0=lx+i*lw,xm=x0+lw/2;
     if(i===sel){cx.fillStyle='rgba(244,233,216,.06)';rr(x0+3,6,lw-6,H-12,12);cx.fill();cx.strokeStyle='rgba(244,233,216,.25)';cx.lineWidth=1.5;rr(x0+3,6,lw-6,H-12,12);cx.stroke()}
     cx.textAlign='center';cx.textBaseline='middle';cx.font='500 '+(lw<80?11:12)+'px "Zen Maru Gothic",sans-serif';cx.fillStyle='rgba(205,184,158,.85)';
-    if(c.mute)cx.fillText('ミュート',x0+lw/2,20);else noteGlyph(c.tier,x0+lw/2,20,22,'rgba(244,233,216,.9)');
-    cx.fillStyle='rgba(205,184,158,.85)';cx.fillText(lw<80?'ずらし'+c.off:'ずらし '+c.off+'/16',x0+lw/2,41);
+    if(c.mute)cx.fillText('ミュート',xm,20);else noteGlyph(c.tier,xm,20,22,'rgba(244,233,216,.9)');
+    cx.fillStyle='rgba(205,184,158,.85)';cx.fillText(lw<80?'ずらし'+c.off:'ずらし '+c.off+'/16',xm,41);
+    const ly=floorY+gH+16;cx.fillStyle='rgba(244,233,216,.9)';cx.font='700 '+(lw<80?12:13)+'px "Zen Maru Gothic",sans-serif';cx.lineWidth=4;cx.strokeStyle='rgba(22,13,8,.7)';cx.strokeText(MATN[c.mat],xm,ly);cx.fillText(MATN[c.mat],xm,ly);
+    cx.fillStyle=c.mute?'rgba(205,184,158,.5)':'#f4e9d8';cx.font='900 '+(lw<80?15:17)+'px "Zen Maru Gothic",sans-serif';cx.fillText(nname(c.note),xm,ly+21)});
+  cx=g}
+function draw(t,dt){
+  const sig=sel+'#'+S.ch.map(c=>c.mat+c.note+'.'+c.tier+'.'+c.off+(c.mute?'m':'')).join(';');
+  if(sig!==bgSig){bgSig=sig;drawStatic()}
+  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(bgc,0,0);cx.setTransform(dpr,0,0,dpr,0,0);
+  const p=posAt(t),dTier=drag&&drag.on?drag.tier:-1;
+  if(dTier>0){const y=tierY(dTier);cx.strokeStyle='rgba(255,247,230,.8)';cx.lineWidth=2;cx.beginPath();cx.moveTo(lx,y);cx.lineTo(W-10,y);cx.stroke();noteGlyph(dTier,lx-gut/2,y,Math.min(30,maxH/NT),'#f4e9d8')}
+  S.ch.forEach((c,i)=>{
+    const x0=lx+i*lw;
     ground(i,c,t,dt);
     const P=TIERS[c.tier][0];let y=0,sq=0,u=0,kk=0;
     if(drag&&drag.on&&drag.ch===i){y=Math.max(0,Math.min(maxH,floorY-br-drag.y))}
@@ -416,7 +425,7 @@ function draw(t,dt){
     cx.fillStyle='rgba(0,0,0,'+(.35*(1-y/maxH*.7))+')';cx.beginPath();cx.ellipse(bx,floorY-1,R*(1.15-y/maxH*.5),R*.24,0,0,7);cx.fill();
     // pose: spin in the air by note length, legs reach out near takeoff and landing, tuck at the top
     let rot=0;const dir=kk%2?1:-1,ss=u*u*(3-2*u);
-    if(P&&!c.mute&&!dragging&&!RM){if(P>=4)rot=dir*ss*Math.PI*2*(P>=32?2:1);else if(P>=2)rot=dir*.3*Math.sin(u*Math.PI*2)}
+    if(P&&!c.mute&&!dragging){if(P>=4)rot=dir*ss*Math.PI*2*(P>=32?2:1);else if(P>=2)rot=dir*.3*Math.sin(u*Math.PI*2)}
     const ext=dragging?1:P&&!c.mute?Math.min(1,y/(R*1.2))*(1-Math.sin(u*Math.PI)*.85):0;
     const e=t-c.land,react=e>=0&&e<.25,sleep=c.mute,rest=!P&&!c.mute&&!dragging;
     frog(i,bx,by,R,{sx:1+.3*sq,sy:1-.32*sq,rot,ext,react,sleep,dragging,t,rest});
@@ -435,7 +444,7 @@ function rail(t){
   if(q!==lastPos){if(lastPos>=0)cells[lastPos].classList.remove('now');cells[q].classList.add('now');lastPos=q;if(playing){$('#chord').textContent='♪ '+chordAt(s).n;seqOn(ciAt(s))}
     $('#loopst').textContent=playing?loopText(s):''}
   hits=hits.filter(h=>{if(h.t<=t){flash[((Math.floor(h.p+1e-6)%16)+16)%16]={u:t+.25,col:h.col};return false}return true});
-  cells.forEach((c,i)=>{const f=flash[i];c.style.backgroundColor=f&&f.u>t?f.col:''});
+  cells.forEach((c,i)=>{const f=flash[i],v=f&&f.u>t?f.col:'';if(c._bg!==v){c._bg=v;c.style.backgroundColor=v}});
 }
 
 /* ---------- editor & input ---------- */
@@ -558,7 +567,9 @@ cv.addEventListener('keydown',e=>{
   else if(e.key==='Enter'){audition(sel)}});
 
 let last=performance.now();
-function frame(ms){const dt=Math.min(.05,(ms-last)/1000);last=ms;const t=now();
+let fAvg=16,slowFor=0;
+function frame(ms){const raw=ms-last,dt=Math.min(.05,raw/1000);last=ms;const t=now();
+  if(raw>0&&raw<120){fAvg+=(raw-fAvg)*.05;if(fAvg>24&&qLevel<QMUL.length-1){slowFor+=raw;if(slowFor>1500){qLevel++;slowFor=0;fAvg=16;resize(true)}}else slowFor=0}
   if(pending&&playing&&posAt(t)>=pending.at){pending.ch.forEach((c,i)=>{c.land=S.ch[i].land});S.ch=pending.ch;const pp=pending;pending=null;if(pp.ptone)S.ptone=pp.ptone;if(pp.scale)S.scale=pp.scale;if(pp.prog)switchProg(pp.prog,pp.at,pp.clen);else if(pp.ptone)progUi();save();editor();
     if(!RM)S.ch.forEach((c,i)=>{if(TIERS[c.tier][0])burst(i,c)})}
   autoStatus(t);draw(t,dt);rail(t);requestAnimationFrame(frame)}
