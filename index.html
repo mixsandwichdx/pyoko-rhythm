@@ -333,7 +333,7 @@ const bgc=document.createElement('canvas'),bx2=bgc.getContext('2d');let bgSig=''
 function resize(force){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=Math.max(1,Math.min(2,window.devicePixelRatio||1)*SC*QMUL[qLevel]);
   if(!force&&Math.abs(w-lastRW)<1&&Math.abs(h-lastRH)<4&&d===lastDpr)return;lastRW=w;lastRH=h;lastDpr=d;dpr=d;
   cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bgc.width=cv.width;bgc.height=cv.height;bgSig='';W=w;H=h;
-  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5}
+  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5;Rref=Math.min(br*1.05*1.2,lw*.24);SPR.clear();warmSprites()}
 const ro=new ResizeObserver(()=>resize());ro.observe(cv);
 const tierY=i=>floorY-br-maxH*i/NT;
 function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
@@ -362,9 +362,25 @@ function burst(i,c){if(RM)return;const x=lx+i*lw+lw/2,y=floorY,m=c.mat;
 const SOUND={wood:'コン',metal:'キン',skin:'ドン',water:'ポチャ',glass:'チリン',string:'ビン',sand:'サッ',felt:'ポフ'};
 const MIXC={};function mixc(a,b,k){const key=a+b+k;if(MIXC[key])return MIXC[key];return MIXC[key]=mixc0(a,b,k)}
 function mixc0(a,b,k){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
+const SPR=new Map();let Rref=20,warmQ=[],warmT=0;
+function sprite(i,o){const key=i+'|'+(o.sleep?'z':o.ext+(o.react?'r':'')+(o.dragging?'d':'')+(o.blink?'b':'')+o.pf);
+  let sp=SPR.get(key);
+  if(!sp){if(SPR.size>300)SPR.clear();const c=document.createElement('canvas');c.width=Math.ceil(2.6*Rref*dpr)+4;c.height=Math.ceil(2.9*Rref*dpr)+4;
+    const g=cx;cx=c.getContext('2d');cx.setTransform(dpr,0,0,dpr,1.3*Rref*dpr+2,1.05*Rref*dpr+2);frogShape(i,Rref,o);cx=g;sp=c;SPR.set(key,sp)}
+  return sp}
+// draw every common pose ahead of time, a few per pause, so the first jump of a pose never stalls a frame
+function warmSprites(){warmQ=[];for(let i=0;i<5;i++){for(let e=0;e<=5;e++){const ext=e/5;warmQ.push([i,{ext,react:false,sleep:false,dragging:false,blink:false,pf:0}],[i,{ext,react:true,sleep:false,dragging:false,blink:false,pf:0}])}
+    warmQ.push([i,{ext:0,sleep:true}],[i,{ext:1,react:false,sleep:false,dragging:true,blink:false,pf:0}]);
+    for(let q=0;q<=4;q++)for(const b of [false,true])warmQ.push([i,{ext:0,react:false,sleep:false,dragging:false,blink:b,pf:q/4}])}
+  clearTimeout(warmT);const step=()=>{const t0=performance.now();while(warmQ.length&&performance.now()-t0<4){const [i,o]=warmQ.shift();sprite(i,o)}if(warmQ.length)warmT=setTimeout(step,30)};warmT=setTimeout(step,60)}
 function frog(i,x,y,R,o){
+  const ext=Math.round(o.ext*5)/5,pf=o.rest&&!RM?Math.round(Math.pow(Math.max(0,Math.sin(o.t*2.2+i*1.3)),6)*4)/4:0,blink=o.rest&&((o.t*.7+i*1.7)%4)<.14;
+  const sp=sprite(i,{ext,react:o.react,sleep:o.sleep,dragging:o.dragging,blink,pf});
+  const k=R/Rref;cx.save();cx.translate(x,y);cx.rotate(o.rot);cx.scale(o.sx*k,o.sy*k);
+  cx.drawImage(sp,-1.3*Rref-2/dpr,-1.05*Rref-2/dpr,sp.width/dpr,sp.height/dpr);cx.restore();
+}
+function frogShape(i,R,o){
   const col=o.sleep?'#8a7a68':BALL[i],dark=mixc(o.sleep?'#8a7a68':BALL[i],'#160d08',.35),belly=mixc(o.sleep?'#8a7a68':BALL[i],'#fbf4e8',.6),ink='#1f140c';
-  cx.save();cx.translate(x,y);cx.rotate(o.rot);cx.scale(o.sx,o.sy);
   cx.lineCap='round';cx.lineJoin='round';
   const L=(a,b,k)=>a+(b-a)*k,e=o.ext;
   // back legs: folded at the sides when sitting, stretched down in the air
@@ -377,13 +393,13 @@ function frog(i,x,y,R,o){
   cx.fillStyle=dark;cx.beginPath();cx.ellipse(0,R*.06,R,R*.82,0,0,7);cx.fill();
   cx.fillStyle=col;cx.beginPath();cx.ellipse(0,0,R,R*.8,0,0,7);cx.fill();
   cx.fillStyle=belly;cx.beginPath();cx.ellipse(0,R*.3,R*.6,R*.42,0,0,7);cx.fill();
-  if(o.rest&&!RM){const pf=Math.pow(Math.max(0,Math.sin(o.t*2.2+i*1.3)),6);if(pf>.02){cx.fillStyle=mixc(BALL[i],'#fbf4e8',.75);cx.beginPath();cx.ellipse(0,R*.36,R*.3*pf+R*.05,R*.24*pf+R*.04,0,0,7);cx.fill()}}
+  if(o.pf>.02){const pf=o.pf;cx.fillStyle=mixc(BALL[i],'#fbf4e8',.75);cx.beginPath();cx.ellipse(0,R*.36,R*.3*pf+R*.05,R*.24*pf+R*.04,0,0,7);cx.fill()}
   // front arms: down when sitting, up when held or reacting
   const up=o.dragging||o.react?1:0;
   for(const s of [-1,1]){const ax=s*.42*R,ay=.32*R,bx2=s*L(.5,.95,up)*R,by2=L(.78,-.35,up)*R;
     cx.strokeStyle=col;cx.lineWidth=R*.18;cx.beginPath();cx.moveTo(ax,ay);cx.lineTo(bx2,by2);cx.stroke();cx.fillStyle=dark;cx.beginPath();cx.arc(bx2,by2+R*.04,R*.08,0,7);cx.fill()}
   // eyes on top of the head
-  const blink=o.sleep||(o.rest&&((o.t*.7+i*1.7)%4)<.14);
+  const blink=o.sleep||o.blink;
   for(const s of [-1,1]){const ex=s*.44*R,ey=-.62*R;
     cx.fillStyle=col;cx.beginPath();cx.arc(ex,ey,R*.36,0,7);cx.fill();
     if(o.react){cx.strokeStyle=ink;cx.lineWidth=R*.08;cx.beginPath();cx.moveTo(ex-s*R*.14,ey-R*.12);cx.lineTo(ex+s*R*.08,ey);cx.lineTo(ex-s*R*.14,ey+R*.12);cx.stroke()}
@@ -393,7 +409,6 @@ function frog(i,x,y,R,o){
   cx.fillStyle='rgba(255,150,160,.45)';for(const s of [-1,1]){cx.beginPath();cx.ellipse(s*.62*R,-.02*R,R*.14,R*.08,0,0,7);cx.fill()}
   if(o.react||o.dragging){const m=o.react?1:.55;cx.fillStyle='#5a1f2a';cx.beginPath();cx.ellipse(0,R*.04,R*.22*m+R*.06,R*.16*m,0,0,7);cx.fill();if(o.react){cx.fillStyle='#ff8a9a';cx.beginPath();cx.ellipse(0,R*.12,R*.13,R*.06,0,0,7);cx.fill()}}
   else{cx.strokeStyle=ink;cx.lineWidth=R*.07;cx.beginPath();cx.moveTo(-.36*R,-.06*R);cx.quadraticCurveTo(0,.14*R,.36*R,-.06*R);cx.stroke()}
-  cx.restore();
 }
 function noteGlyph(i,x,y,h,col){const g=GLY[i],k=h/40;cx.save();cx.translate(x-g.w*k/2,y-h/2);cx.scale(k,k);cx.fillStyle=col;cx.fill(GP[i],'evenodd');if(!i){cx.strokeStyle=col;cx.lineWidth=2.2;cx.lineJoin='round';cx.stroke(GP[i])}
   if(g.t){cx.font='900 16px "Zen Maru Gothic",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('3',5,7)}cx.restore()}
