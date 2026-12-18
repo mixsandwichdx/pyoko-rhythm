@@ -235,20 +235,22 @@ function audioOn(){
   const pad=AC.createGain();pad.gain.value=S.bgm?S.bvol:0;pad.connect(m);const pr=AC.createGain();pr.gain.value=.7;pad.connect(pr);pr.connect(rv);
   bus={m,sfx,dry,pad};
   noise=AC.createBuffer(1,Math.floor(AC.sampleRate*.3),AC.sampleRate);{const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  // every node made after this point is a short-lived voice part: remember it, and disconnected once it has fallen silent
+  ['createGain','createBiquadFilter','createOscillator','createBufferSource'].forEach(k=>{const f=AC[k].bind(AC);AC[k]=(...a)=>{const n=f(...a),e={n,exp:AC.currentTime+14};n.__e=e;LIVE.push(e);return n}});
+  setInterval(sweep,1000);
   return true;
-  // every node made after this point is a short-lived voice part: remember it, and cut it loose ~14s later
-  ['createGain','createBiquadFilter','createOscillator','createBufferSource'].forEach(k=>{const f=AC[k].bind(AC);AC[k]=(...a)=>{const n=f(...a);LIVE.push([n,AC.currentTime]);return n}});
-  setInterval(sweep,3000);
 }
-let padNodes=[];const LIVE=[];
-function sweep(){if(!AC)return;const lim=AC.currentTime-14;let i=0;while(i<LIVE.length&&LIVE[i][1]<lim){try{LIVE[i][0].disconnect()}catch(e){}i++}if(i)LIVE.splice(0,i);padNodes=padNodes.filter(x=>x.t>lim)}
-function G(dest,t,a,p,d){const x=AC.createGain();x.gain.setValueAtTime(0,t);x.gain.linearRampToValueAtTime(p,t+a);x.gain.exponentialRampToValueAtTime(1e-4,t+a+d);x.connect(dest);if(dest===bus.pad)padNodes.push({g:x,t});return x}
+let padNodes=[],LIVE=[];
+// each voice part knows when it falls silent; once that time has passed it is disconnected and forgotten
+const until=(n,t)=>{if(n&&n.__e)n.__e.exp=Math.max(t,n.__e._set?n.__e.exp:0),n.__e._set=1};
+function sweep(){if(!AC)return;const now=AC.currentTime;LIVE=LIVE.filter(e=>{if(e.exp>now)return true;try{e.n.disconnect()}catch(x){}e.n.__e=null;return false});padNodes=padNodes.filter(x=>x.g.__e)}
+function G(dest,t,a,p,d){const x=AC.createGain();until(x,t+a+d+.15);x.gain.setValueAtTime(0,t);x.gain.linearRampToValueAtTime(p,t+a);x.gain.exponentialRampToValueAtTime(1e-4,t+a+d);x.connect(dest);if(dest===bus.pad)padNodes.push({g:x,t});return x}
 function cutPad(T){const n=AC?AC.currentTime:0;padNodes=padNodes.filter(x=>x.t>n-15);for(const x of padNodes){const g=x.g.gain;
   if(x.t>=T-1e-4){g.cancelScheduledValues(0);g.setValueAtTime(0,0)}else{g.cancelScheduledValues(T);g.setTargetAtTime(0,T,.05)}}}
-function O(type,f,t,end,dest){const o=AC.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start(t);o.stop(end+.05);return o}
+function O(type,f,t,end,dest){const o=AC.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start(t);o.stop(end+.05);until(o,end+.2);if(dest&&dest.__e&&dest.constructor&&dest.constructor.name!=='GainNode')until(dest,end+.3);o.onended=()=>{try{o.disconnect()}catch(e){}};return o}
 function LP(f,dest){const l=AC.createBiquadFilter();l.type='lowpass';l.frequency.value=f;l.connect(dest);return l}
 function BP(f,q,dest){const l=AC.createBiquadFilter();l.type='bandpass';l.frequency.value=f;l.Q.value=q;l.connect(dest);return l}
-function N(t,dur){const s=AC.createBufferSource();s.buffer=noise;s.start(t);s.stop(t+dur);return s}
+function N(t,dur){const s=AC.createBufferSource();s.buffer=noise;s.start(t);s.stop(t+dur);until(s,t+dur+.1);s.onended=()=>{try{s.disconnect()}catch(e){}};return s}
 // one simple voice per floor material
 function voice(mat,m,t,v){
   if(!(v>0))return;const f=hz(m),B=bus.sfx,D=bus.dry;
@@ -262,7 +264,7 @@ function voice(mat,m,t,v){
   else{O('triangle',f,t,t+1,LP(1100,G(B,t,.004,.22*v,.9)));O('sine',f*2,t,t+.5,G(B,t,.004,.03*v,.4))}
 }
 // sustained envelope helper: rise, hold to the end of the chord, release
-function hold(t,L,a,lev,rel){const x=AC.createGain();x.gain.setValueAtTime(0,t);x.gain.linearRampToValueAtTime(lev,t+a);x.gain.setValueAtTime(lev,Math.max(t+a,t+L-.05));x.gain.linearRampToValueAtTime(0,t+L+rel);x.connect(bus.pad);padNodes.push({g:x,t});return x}
+function hold(t,L,a,lev,rel){const x=AC.createGain();until(x,t+L+rel+.15);x.gain.setValueAtTime(0,t);x.gain.linearRampToValueAtTime(lev,t+a);x.gain.setValueAtTime(lev,Math.max(t+a,t+L-.05));x.gain.linearRampToValueAtTime(0,t+L+rel);x.connect(bus.pad);padNodes.push({g:x,t});return x}
 const PTONES=[['pad','やわらかパッド'],['strings','ストリングス'],['organ','オルガン'],['epiano','エレピ'],['harp','ハープ']];
 function padChord(t,ch,L,tone0){
   const tone=tone0||S.ptone||'pad',bar=STEPS()*16;
