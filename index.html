@@ -452,6 +452,8 @@ function editor(){
   $('#bgm').setAttribute('aria-pressed',S.bgm);$('#vol').value=S.vol;$('#bvol').value=S.bvol;$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;
 }
 /* ---------- code: every setting packed into as few digits as its ranges allow ---------- */
+// on its own site (GitHub Pages and the like) a share link points at that site; inside claude.ai it points at the artifact
+const shareBase=()=>{try{const h=location.hostname;if(location.protocol.startsWith('http')&&!/claude|anthropic|usercontent/.test(h))return location.origin+location.pathname}catch(e){}return ART};
 const B32='0123456789ABCDEFGHJKMNPQRSTVWXYZ',AUTOS=[0,1,2,4,8,16],ART='https://claude.ai/artifact/7PhwcSyu28odAgTSYZB25S';
 // a shift only matters up to the next spot where the rhythm repeats on the 16th grid
 const offR=tier=>{const P=TIERS[tier][0];if(!P)return 1;for(let m=1;m<=16;m++)if(Math.abs(m/P-Math.round(m/P))<1e-9)return m;return 16};
@@ -566,7 +568,7 @@ function autoStatus(t){let txt='';if(S.auto){if(playing){const span=16*S.auto,p=
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>({bpm:S.bpm,scale:S.scale,bgm:S.bgm,vol:S.vol,bvol:S.bvol,prog:S.prog,clen:S.clen,auto:S.auto,ptone:S.ptone,rmute:S.rmute,rvol:S.rvol,bmode:S.bmode,omode:S.omode,rprog:S.rprog,sel,ch:S.ch.map(c=>({mat:c.mat,note:c.note,tier:c.tier,off:c.off,vol:c.vol,mute:c.mute}))}));
 $('#cpcode').onclick=()=>copy(codeNow,'コードをコピーしました');
-$('#cplink').onclick=()=>{try{location.hash=codeNow}catch(e){}copy(ART+'#'+codeNow,'共有リンクをコピーしました（このページを共有した相手だけが開けます）')};
+$('#cplink').onclick=()=>{try{location.hash=codeNow}catch(e){}copy(shareBase()+'#'+codeNow,shareBase()===ART?'共有リンクをコピーしました（このページを共有した相手だけが開けます）':'共有リンクをコピーしました')};
 $('#load').onclick=()=>loadCode($('#codein').value);
 $('#codein').addEventListener('keydown',e=>{if(e.key==='Enter')loadCode(e.target.value)});
 $('#slots').addEventListener('input',e=>{const i=+e.target.dataset.i;if(e.target.tagName!=='INPUT'||!slots[i])return;slots[i].name=e.target.value;saveSlots()});
