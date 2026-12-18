@@ -23,6 +23,7 @@ header{margin-bottom:12px}
 h1{font-size:31px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:900}
 .tray{position:relative;background:var(--tray);border-radius:20px;padding:10px;box-shadow:inset 0 3px 12px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.07)}
 .fig{position:relative;width:100%;height:clamp(380px,60vh,620px);height:clamp(380px,60svh,620px)}
+.fig #bg{pointer-events:none}
 .fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none;border-radius:12px;-webkit-user-select:none;user-select:none}
 .transport{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;margin-top:14px}
 #play{min-width:120px;font-size:17px}
@@ -116,7 +117,7 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:0 14px;bord
 <body>
 <div id="stage"><div class="wrap" id="app">
 <header><h1>ぴょこリズム</h1></header>
-<div class="tray"><div class="fig"><canvas id="cv" tabindex="0" aria-label="5本のレーンで跳ねるカエル。カエルを上下にドラッグして高さ（リズム）を変える。レーンをタップすると下で編集できる"></canvas></div></div>
+<div class="tray"><div class="fig"><canvas id="bg" aria-hidden="true"></canvas><canvas id="cv" tabindex="0" aria-label="5本のレーンで跳ねるカエル。カエルを上下にドラッグして高さ（リズム）を変える。レーンをタップすると下で編集できる"></canvas></div></div>
 <div class="transport">
 <button class="main" id="play">▶ 再生</button>
 <button id="autobtn" aria-pressed="false">↻ オートランダム：オフ</button>
@@ -342,7 +343,7 @@ function setBpm(v){const t=now(),p=posAt(t);S.bpm=v;anchorP=p;anchorT=t;$('#bpmv
 /* ---------- drawing ---------- */
 const cv=$('#cv');let cx=cv.getContext('2d');let W=0,H=0,dpr=1,gut=56,lx=0,lw=0,floorY=0,gH=0,top=0,maxH=0,br=14;
 let qLevel=0,lastRW=0,lastRH=0,lastDpr=0;const QMUL=[1,.75,.55];
-const bgc=document.createElement('canvas'),bx2=bgc.getContext('2d');let bgSig='';
+const bgc=$('#bg'),bx2=bgc.getContext('2d');let bgSig='';
 function resize(force){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=LOWRES?1:Math.max(1,Math.min(2,window.devicePixelRatio||1)*SC*QMUL[qLevel]);
   if(!force&&Math.abs(w-lastRW)<1&&Math.abs(h-lastRH)<4&&d===lastDpr)return;lastRW=w;lastRH=h;lastDpr=d;dpr=d;
   cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bgc.width=cv.width;bgc.height=cv.height;bgSig='';W=w;H=h;
@@ -375,8 +376,9 @@ function burst(i,c){if(RM)return;const x=lx+i*lw+lw/2,y=floorY,m=c.mat;
 const SOUND={wood:'コン',metal:'キン',skin:'ドン',water:'ポチャ',glass:'チリン',string:'ビン',sand:'サッ',felt:'ポフ'};
 const MIXC={};function mixc(a,b,k){const key=a+b+k;if(MIXC[key])return MIXC[key];return MIXC[key]=mixc0(a,b,k)}
 function mixc0(a,b,k){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
-const SPR=new Map(),ACOLS=12,AROWS=12;let ATL=null,atx=null,acw=1,ach=1,aN=0;
-function freeSprites(){acw=Math.ceil(2.6*Rref*dpr)+4;ach=Math.ceil(2.9*Rref*dpr)+4;if(!ATL)ATL=document.createElement('canvas');ATL.width=acw*ACOLS;ATL.height=ach*AROWS;atx=ATL.getContext('2d');aN=0;SPR.clear()}
+const SPR=new Map(),ACOLS=12,AROWS=12;let ATL=null,atx=null,acw=1,ach=1,aN=0,ABMP=null,abN=0,abBusy=false,abGen=0;
+function snapAtlas(){if(abBusy||!ATL||!window.createImageBitmap||aN===abN||warmQ.length)return;abBusy=true;const n=aN,g=abGen;createImageBitmap(ATL).then(b=>{abBusy=false;if(g!==abGen){if(b.close)b.close();return}if(ABMP&&ABMP.close)ABMP.close();ABMP=b;abN=n}).catch(()=>{abBusy=false})}
+function freeSprites(){abGen++;if(ABMP&&ABMP.close)ABMP.close();ABMP=null;abN=0;acw=Math.ceil(2.6*Rref*dpr)+4;ach=Math.ceil(2.9*Rref*dpr)+4;if(!ATL)ATL=document.createElement('canvas');ATL.width=acw*ACOLS;ATL.height=ach*AROWS;atx=ATL.getContext('2d');aN=0;SPR.clear()}
 let Rref=20,warmQ=[],warmT=0;
 function sprite(i,o){const key=i+'|'+(o.sleep?'z':o.ext+(o.react?'r':'')+(o.dragging?'d':'')+(o.blink?'b':'')+o.pf);
   let idx=SPR.get(key);
@@ -393,7 +395,8 @@ function frog(i,x,y,R,o){
   const pose={ext,react:o.react,sleep:o.sleep,dragging:o.dragging,blink,pf};
   if(NOSPR){cx.save();cx.translate(x,y);cx.rotate(o.rot);cx.scale(o.sx,o.sy);frogShape(i,R,pose);cx.restore();return}
   const idx=sprite(i,pose),k=R/Rref;cx.save();cx.translate(x,y);cx.rotate(o.rot);cx.scale(o.sx*k,o.sy*k);
-  cx.drawImage(ATL,(idx%ACOLS)*acw,Math.floor(idx/ACOLS)*ach,acw,ach,-1.3*Rref-2/dpr,-1.05*Rref-2/dpr,acw/dpr,ach/dpr);cx.restore();
+  const src=ABMP&&idx<abN?ABMP:ATL;if(src===ATL)snapAtlas();
+  cx.drawImage(src,(idx%ACOLS)*acw,Math.floor(idx/ACOLS)*ach,acw,ach,-1.3*Rref-2/dpr,-1.05*Rref-2/dpr,acw/dpr,ach/dpr);cx.restore();
 }
 function frogShape(i,R,o){
   const col=o.sleep?'#8a7a68':BALL[i],dark=mixc(o.sleep?'#8a7a68':BALL[i],'#160d08',.35),belly=mixc(o.sleep?'#8a7a68':BALL[i],'#fbf4e8',.6),ink='#1f140c';
@@ -443,7 +446,7 @@ function drawStatic(){const g=cx;cx=bx2;cx.setTransform(1,0,0,1,0,0);cx.clearRec
 function draw(t,dt){
   const sig=sel+'#'+S.ch.map(c=>c.mat+c.note+'.'+c.tier+'.'+c.off+(c.mute?'m':'')).join(';');
   if(sig!==bgSig){bgSig=sig;drawStatic()}
-  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(bgc,0,0);cx.setTransform(dpr,0,0,dpr,0,0);
+  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);cx.setTransform(dpr,0,0,dpr,0,0);
   const p=posAt(t),dTier=drag&&drag.on?drag.tier:-1;
   if(dTier>0){const y=tierY(dTier);cx.strokeStyle='rgba(255,247,230,.8)';cx.lineWidth=2;cx.beginPath();cx.moveTo(lx,y);cx.lineTo(W-10,y);cx.stroke();noteGlyph(dTier,lx-gut/2,y,Math.min(30,maxH/NT),'#f4e9d8')}
   S.ch.forEach((c,i)=>{
@@ -463,7 +466,7 @@ function draw(t,dt){
     if(sleep){const z=(t*.6+i*.3)%1;cx.globalAlpha=1-z;cx.font='900 '+(13+z*6)+'px "Zen Maru Gothic",sans-serif';cx.fillStyle='#cdb89e';cx.textAlign='center';cx.fillText('Zz',bx+R*.9+z*10,by-R*1.6-z*20);cx.globalAlpha=1}
   });
   for(const q of parts){q.vy+=600*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt;cx.globalAlpha=Math.max(0,q.life/.5);cx.fillStyle=q.col;cx.beginPath();cx.arc(q.x,q.y,q.sz,0,7);cx.fill()}
-  cx.globalAlpha=1;parts=parts.filter(q=>q.life>0&&q.y<floorY+4);
+  cx.globalAlpha=1;{let w=0;for(const q of parts)if(q.life>0&&q.y<floorY+4)parts[w++]=q;parts.length=w}
   if(drag&&drag.on){const y=tierY(drag.tier),x0=lx+drag.ch*lw,w=46,h=38,by=y-br*2.4-h;
     cx.fillStyle='rgba(244,233,216,.96)';rr(x0+lw/2-w/2,by,w,h,14);cx.fill();noteGlyph(drag.tier,x0+lw/2,by+h/2,28,'#2a1a10')}
 }
@@ -474,7 +477,7 @@ function rail(t){
   const p=posAt(t),s=Math.floor(p),q=((s%16)+16)%16;
   if(q!==lastPos){if(lastPos>=0)cells[lastPos].classList.remove('now');cells[q].classList.add('now');lastPos=q;if(playing){$('#chord').textContent='♪ '+chordAt(s).n;seqOn(ciAt(s))}
     $('#loopst').textContent=playing?loopText(s):''}
-  hits=hits.filter(h=>{if(h.t<=t){flash[((Math.floor(h.p+1e-6)%16)+16)%16]={u:t+.25,col:h.col};return false}return true});
+  {let w=0;for(const h of hits){if(h.t<=t){flash[((Math.floor(h.p+1e-6)%16)+16)%16]={u:t+.25,col:h.col}}else hits[w++]=h}hits.length=w}
   cells.forEach((c,i)=>{const f=flash[i],v=f&&f.u>t?f.col:'';if(c._bg!==v){c._bg=v;c.style.backgroundColor=v}});
 }
 
