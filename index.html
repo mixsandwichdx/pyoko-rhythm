@@ -224,7 +224,9 @@ function impulse(sec){const n=Math.floor(AC.sampleRate*sec),b=AC.createBuffer(2,
 function audioOn(){
   if(AC){if(AC.state==='suspended')AC.resume().catch(()=>{});return true}
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;
-  try{AC=new C()}catch(e){AC=null;return false}
+  try{AC=new C({latencyHint:'playback'})}catch(e){try{AC=new C()}catch(e2){AC=null;return false}}
+  try{AC.resume()}catch(e){}
+  try{const sb=AC.createBuffer(1,1,22050),ss=AC.createBufferSource();ss.buffer=sb;ss.connect(AC.destination);ss.start(0)}catch(e){}
   const m=AC.createGain();m.gain.value=S.vol;
   const comp=AC.createDynamicsCompressor();comp.threshold.value=-12;comp.ratio.value=3;m.connect(comp);comp.connect(AC.destination);
   const rv=AC.createConvolver();rv.buffer=impulse(1.8);const rg=AC.createGain();rg.gain.value=.28;rv.connect(rg);rg.connect(m);
@@ -234,8 +236,12 @@ function audioOn(){
   bus={m,sfx,dry,pad};
   noise=AC.createBuffer(1,Math.floor(AC.sampleRate*.3),AC.sampleRate);{const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   return true;
+  // every node made after this point is a short-lived voice part: remember it, and cut it loose ~14s later
+  ['createGain','createBiquadFilter','createOscillator','createBufferSource'].forEach(k=>{const f=AC[k].bind(AC);AC[k]=(...a)=>{const n=f(...a);LIVE.push([n,AC.currentTime]);return n}});
+  setInterval(sweep,3000);
 }
-let padNodes=[];
+let padNodes=[];const LIVE=[];
+function sweep(){if(!AC)return;const lim=AC.currentTime-14;let i=0;while(i<LIVE.length&&LIVE[i][1]<lim){try{LIVE[i][0].disconnect()}catch(e){}i++}if(i)LIVE.splice(0,i);padNodes=padNodes.filter(x=>x.t>lim)}
 function G(dest,t,a,p,d){const x=AC.createGain();x.gain.setValueAtTime(0,t);x.gain.linearRampToValueAtTime(p,t+a);x.gain.exponentialRampToValueAtTime(1e-4,t+a+d);x.connect(dest);if(dest===bus.pad)padNodes.push({g:x,t});return x}
 function cutPad(T){const n=AC?AC.currentTime:0;padNodes=padNodes.filter(x=>x.t>n-15);for(const x of padNodes){const g=x.g.gain;
   if(x.t>=T-1e-4){g.cancelScheduledValues(0);g.setValueAtTime(0,0)}else{g.cancelScheduledValues(T);g.setTargetAtTime(0,T,.05)}}}
@@ -260,8 +266,8 @@ function hold(t,L,a,lev,rel){const x=AC.createGain();x.gain.setValueAtTime(0,t);
 const PTONES=[['pad','やわらかパッド'],['strings','ストリングス'],['organ','オルガン'],['epiano','エレピ'],['harp','ハープ']];
 function padChord(t,ch,L,tone0){
   const tone=tone0||S.ptone||'pad',bar=STEPS()*16;
-  if(tone==='strings'){for(const m of ch.pad){const x=hold(t,L,.55,.03,.9),l=LP(1900,x);[-9,0,8].forEach(d=>{O('sawtooth',hz(m),t,t+L+1,l).detune.value=d})}}
-  else if(tone==='organ'){for(const m of ch.pad){const x=hold(t,L,.03,.028,.18);[[1,1],[2,.55],[3,.3],[4,.15]].forEach(([h,g])=>{const y=AC.createGain();y.gain.value=g;y.connect(x);O('sine',hz(m)*h,t,t+L+.25,y)})}}
+  if(tone==='strings'){for(const m of ch.pad){const x=hold(t,L,.55,.042,.9),l=LP(1900,x);[-8,8].forEach(d=>{O('sawtooth',hz(m),t,t+L+1,l).detune.value=d})}}
+  else if(tone==='organ'){for(const m of ch.pad){const x=hold(t,L,.03,.028,.18);[[1,1],[2,.6],[3,.32]].forEach(([h,g])=>{const y=AC.createGain();y.gain.value=g;y.connect(x);O('sine',hz(m)*h,t,t+L+.25,y)})}}
   else if(tone==='epiano'){const pat=[[0,1],[6,.6],[10,.75]];for(let b=0;b*bar<L-1e-3;b++)for(const [st,v] of pat){const at=t+b*bar+st*STEPS();ch.pad.forEach(m=>{const f=hz(m),c=O('sine',f,at,at+1.4,G(bus.pad,at,.004,.05*v,1.3)),mg=AC.createGain();mg.gain.setValueAtTime(f*1.6,at);mg.gain.exponentialRampToValueAtTime(f*.03,at+.6);mg.connect(c.frequency);O('sine',f,at,at+1.4,mg)})}}
   else if(tone==='harp'){const tn=ch.pad.slice().sort((a,b)=>a-b);tn.push(tn[0]+12,tn[1]+12);const order=[0,1,2,3,4,5,4,2];
     for(let b=0;b*bar<L-1e-3;b++)order.forEach((k,j)=>{const at=t+b*bar+j*2*STEPS(),f=hz(tn[Math.min(k,tn.length-1)]);O('triangle',f,at,at+1.2,G(bus.pad,at,.002,.07,1.1));O('sine',f*2,at,at+.3,G(bus.pad,at,.001,.02,.25))})}
@@ -320,6 +326,8 @@ function randCh(old,sc){const ns=sc?notesOf(sc):scaleNotes(),r=a=>a[Math.floor(M
 let pending=null,autoFrom=0;
 function play(){
   if(!audioOn())return;
+  if(!playing&&AC.state!=='running'){$('#play').textContent='… 準備中';let go=false;const st=()=>{if(go||playing)return;go=true;play()};
+    AC.resume().then(()=>{if(AC.state==='running')st()}).catch(()=>{});setTimeout(()=>{if(AC.state==='running')st();else $('#play').textContent='▶ 再生'},700);return}
   if(playing){anchorP=posAt(AC.currentTime);anchorT=AC.currentTime;playing=false;pending=null;clearInterval(timer);cutPad(AC.currentTime)}
   else{anchorT=AC.currentTime+.06;anchorP=Math.ceil(anchorP);schedP=anchorP-1e-3;autoFrom=anchorP;loopOff=0;loopStart=curLoop(anchorP);bassAt=2;ornAt=(S.omode||'loop3')==='loop2'?2:3;pending=null;playing=true;timer=setInterval(tick,25);tick()}
   $('#play').textContent=playing?'■ 停止':'▶ 再生';if(!playing)$('#chord').textContent='♪ 停止中';
@@ -333,7 +341,7 @@ const bgc=document.createElement('canvas'),bx2=bgc.getContext('2d');let bgSig=''
 function resize(force){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=Math.max(1,Math.min(2,window.devicePixelRatio||1)*SC*QMUL[qLevel]);
   if(!force&&Math.abs(w-lastRW)<1&&Math.abs(h-lastRH)<4&&d===lastDpr)return;lastRW=w;lastRH=h;lastDpr=d;dpr=d;
   cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bgc.width=cv.width;bgc.height=cv.height;bgSig='';W=w;H=h;
-  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5;Rref=Math.min(br*1.05*1.2,lw*.24);SPR.clear();warmSprites()}
+  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5;Rref=Math.min(br*1.05*1.2,lw*.24);freeSprites();warmSprites()}
 const ro=new ResizeObserver(()=>resize());ro.observe(cv);
 const tierY=i=>floorY-br-maxH*i/NT;
 function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
@@ -362,10 +370,11 @@ function burst(i,c){if(RM)return;const x=lx+i*lw+lw/2,y=floorY,m=c.mat;
 const SOUND={wood:'コン',metal:'キン',skin:'ドン',water:'ポチャ',glass:'チリン',string:'ビン',sand:'サッ',felt:'ポフ'};
 const MIXC={};function mixc(a,b,k){const key=a+b+k;if(MIXC[key])return MIXC[key];return MIXC[key]=mixc0(a,b,k)}
 function mixc0(a,b,k){const p=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'}
-const SPR=new Map();let Rref=20,warmQ=[],warmT=0;
+const SPR=new Map();function freeSprites(){for(const c of SPR.values()){c.width=0;c.height=0}SPR.clear()}
+let Rref=20,warmQ=[],warmT=0;
 function sprite(i,o){const key=i+'|'+(o.sleep?'z':o.ext+(o.react?'r':'')+(o.dragging?'d':'')+(o.blink?'b':'')+o.pf);
   let sp=SPR.get(key);
-  if(!sp){if(SPR.size>300)SPR.clear();const c=document.createElement('canvas');c.width=Math.ceil(2.6*Rref*dpr)+4;c.height=Math.ceil(2.9*Rref*dpr)+4;
+  if(!sp){if(SPR.size>300)freeSprites();const c=document.createElement('canvas');c.width=Math.ceil(2.6*Rref*dpr)+4;c.height=Math.ceil(2.9*Rref*dpr)+4;
     const g=cx;cx=c.getContext('2d');cx.setTransform(dpr,0,0,dpr,1.3*Rref*dpr+2,1.05*Rref*dpr+2);frogShape(i,Rref,o);cx=g;sp=c;SPR.set(key,sp)}
   return sp}
 // draw every common pose ahead of time, a few per pause, so the first jump of a pose never stalls a frame
