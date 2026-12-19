@@ -37,9 +37,9 @@ h1{font-size:31px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:90
 #chord{display:none}
 .chord{font-weight:900;font-size:16px;white-space:nowrap;min-width:5.4em}
 .steps{flex:1;display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}
-.steps i{height:12px;border-radius:4px;background:rgba(244,233,216,.08);transition:background-color .3s}
+.steps i{height:9px;border-radius:4px;background:rgba(244,233,216,.08);transition:background-color .3s}
 .steps i:nth-child(4n+1){background-color:rgba(244,233,216,.17)}
-.steps i.now{box-shadow:0 0 0 2px rgba(244,233,216,.55)}
+
 .prog{margin-top:12px;padding:0 4px}
 .seq{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;min-height:30px;margin:4px 0 10px;cursor:default;user-select:none}
 .seq b{font-size:13px;font-weight:500;color:var(--mut);margin-right:2px}
@@ -101,7 +101,7 @@ input[type=text]{font:inherit;font-size:16px;min-height:44px;padding:0 14px;bord
   .transport #autobtn{flex:1 1 0;font-size:14px;padding:0 10px}
   .slide input{flex:1 1 auto;width:auto}
   .vol{min-height:36px}
-  .steps{gap:3px}.steps i{height:10px}
+  .steps{gap:3px}.steps i{height:8px}
   .chord{font-size:14px}
   .seq span{font-size:13px;padding:4px 0 5px}
   .ed{padding:14px}
@@ -323,7 +323,7 @@ function tick(){
 }
 function schedRange(chs,from,to){
   chs.forEach((c,i)=>{const P=TIERS[c.tier][0];if(!P||c.mute||to<=from)return;
-    let k=Math.ceil((from-c.off)/P-1e-6);for(;;){const L=c.off+k*P;if(L<=from+1e-6){k++;continue}if(L>to)break;const t=timeOf(L);voice(c.mat,c.note,t,c.vol*1.25);hits.push({t,col:BALL[i],p:L});k++}});
+    let k=Math.ceil((from-c.off)/P-1e-6);for(;;){const L=c.off+k*P;if(L<=from+1e-6){k++;continue}if(L>to)break;const t=timeOf(L);voice(c.mat,c.note,t,c.vol*1.25);hits.push({t,col:BALL[i],p:L,ch:i});k++}});
 }
 // a fresh pattern; volume and mute are kept, or rolled when their 「〜もランダム」 option is on, or rolled when 「ミュートもランダム」 is on
 function randCh(old,sc){const ns=sc?notesOf(sc):scaleNotes(),r=a=>a[Math.floor(Math.random()*a.length)];
@@ -343,13 +343,13 @@ function play(){
 function setBpm(v){const t=now(),p=posAt(t);S.bpm=v;anchorP=p;anchorT=t;$('#bpmv').textContent=v;save()}
 
 /* ---------- drawing ---------- */
-const cv=$('#cv');let cx=cv.getContext('2d');let W=0,H=0,dpr=1,gut=56,lx=0,lw=0,floorY=0,gH=0,top=0,maxH=0,br=14;
+const cv=$('#cv');let cx=cv.getContext('2d');let gw=40,W=0,H=0,dpr=1,gut=56,lx=0,lw=0,floorY=0,gH=0,top=0,maxH=0,br=14;
 let qLevel=0,lastRW=0,lastRH=0,lastDpr=0;const QMUL=[1,.75,.55];
 const bgc=$('#bg'),bx2=bgc.getContext('2d');let bgSig='';const gdc=$('#gd'),gdx=gdc.getContext('2d');let gdAll=true,dirty=[],fullClr=true,gdOff=0;
 function resize(force){const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const d=LOWRES?1:Math.max(1,Math.min(2,window.devicePixelRatio||1)*SC*QMUL[qLevel]);
   if(!force&&Math.abs(w-lastRW)<1&&Math.abs(h-lastRH)<4&&d===lastDpr)return;lastRW=w;lastRH=h;lastDpr=d;dpr=d;
   cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);bgc.width=cv.width;bgc.height=cv.height;bgSig='';gdAll=true;fullClr=true;dirty=[];W=w;H=h;
-  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gH=Math.max(44,H*.15);floorY=H-gH-54;gdOff=Math.floor(floorY-4);gdc.width=cv.width;gdc.height=Math.ceil((gH+10)*dpr);gdc.style.top=gdOff+'px';gdc.style.height=(gdc.height/dpr)+'px';top=52;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5;Rref=Math.min(br*1.05*1.2,lw*.24);freeSprites();if(!NOSPR)warmSprites()}
+  gut=W<520?44:62;lx=gut;lw=(W-gut-10)/5;gw=Math.min(lw-12,130);gH=gw*.55;floorY=H-gH-54;gdOff=Math.floor(floorY-4);gdc.width=cv.width;gdc.height=Math.ceil((gH+10)*dpr);gdc.style.top=gdOff+'px';gdc.style.height=(gdc.height/dpr)+'px';top=12;br=Math.max(13,Math.min(24,lw*.2));maxH=floorY-top-br*2.5;Rref=Math.min(br*1.05*1.2,lw*.24);freeSprites();if(!NOSPR)warmSprites()}
 const ro=new ResizeObserver(()=>resize());ro.observe(cv);
 const tierY=i=>floorY-br-maxH*i/NT;
 function rr(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
@@ -358,7 +358,7 @@ const thick=c=>{const f=Math.max(0,Math.min(1,(c.note-50)/36));return gH*(1-.78*
 const GRC=new Map();function grad(x,y,h,a,b){const k=a+x.toFixed(1)+','+y.toFixed(1)+','+h.toFixed(1);let g=GRC.get(k);if(!g){if(GRC.size>60)GRC.clear();g=cx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,a);g.addColorStop(1,b);GRC.set(k,g)}return g}
 function ground(i,c,t,dt){
   const tg=thick(c);c.thv=c.thv==null||RM?tg:c.thv+(tg-c.thv)*Math.min(1,dt*12);
-  const x=lx+i*lw+6,w=lw-12,y=floorY,h=Math.max(6,c.thv),e=t-c.land,k=e<.5&&!RM?1-e/.5:0;
+  const x=lx+i*lw+(lw-gw)/2,w=gw,y=floorY,h=Math.max(6,c.thv),e=t-c.land,k=e<.5&&!RM?1-e/.5:0;
   cx.save();rr(x,y,w,h,Math.min(10,h/2));cx.clip();
   const m=c.mat;
   if(m==='wood'){cx.fillStyle='#8a5a34';cx.fillRect(x,y,w,h);cx.strokeStyle='rgba(40,20,8,.35)';cx.lineWidth=1.5;for(let j=0;j<4;j++){cx.beginPath();cx.moveTo(x,y+h*(.2+j*.22));cx.bezierCurveTo(x+w*.3,y+h*(.1+j*.22),x+w*.7,y+h*(.32+j*.22),x+w,y+h*(.18+j*.22));cx.stroke()}cx.fillStyle='rgba(255,220,170,'+(.25*k)+')';cx.fillRect(x,y,w,h)}
@@ -439,9 +439,7 @@ function drawStatic(){const g=cx;cx=bx2;cx.setTransform(1,0,0,1,0,0);cx.clearRec
   for(let i=1;i<=NT;i++){const y=tierY(i);cx.strokeStyle='rgba(244,233,216,.07)';cx.lineWidth=1;cx.beginPath();cx.moveTo(lx,y);cx.lineTo(W-10,y);cx.stroke();noteGlyph(i,lx-gut/2,y,Math.min(26,maxH/NT*.86),'rgba(205,184,158,.8)')}
   S.ch.forEach((c,i)=>{const x0=lx+i*lw,xm=x0+lw/2;
     if(i===sel){cx.fillStyle='rgba(244,233,216,.06)';rr(x0+3,6,lw-6,H-12,12);cx.fill();cx.strokeStyle='rgba(244,233,216,.25)';cx.lineWidth=1.5;rr(x0+3,6,lw-6,H-12,12);cx.stroke()}
-    cx.textAlign='center';cx.textBaseline='middle';cx.font='500 '+(lw<80?11:12)+'px "Zen Maru Gothic",sans-serif';cx.fillStyle='rgba(205,184,158,.85)';
-    if(c.mute)cx.fillText('ミュート',xm,20);else noteGlyph(c.tier,xm,20,22,'rgba(244,233,216,.9)');
-    cx.fillStyle='rgba(205,184,158,.85)';cx.fillText(lw<80?'ずらし'+c.off:'ずらし '+c.off+'/16',xm,41);
+    cx.textAlign='center';cx.textBaseline='middle';
     const ly=floorY+gH+16;cx.fillStyle='rgba(244,233,216,.9)';cx.font='700 '+(lw<80?12:13)+'px "Zen Maru Gothic",sans-serif';cx.lineWidth=4;cx.strokeStyle='rgba(22,13,8,.7)';cx.strokeText(MATN[c.mat],xm,ly);cx.fillText(MATN[c.mat],xm,ly);
     cx.fillStyle=c.mute?'rgba(205,184,158,.5)':'#f4e9d8';cx.font='900 '+(lw<80?15:17)+'px "Zen Maru Gothic",sans-serif';cx.fillText(nname(c.note),xm,ly+21)});
   cx=g}
@@ -480,13 +478,15 @@ function draw(t,dt){
 }
 
 /* ---------- rail ---------- */
-const stepsEl=$('#steps');stepsEl.innerHTML=Array.from({length:16},()=>'<i></i>').join('');const cells=[...stepsEl.children];let lastPos=-1;
+const stepsEl=$('#steps');stepsEl.innerHTML=Array.from({length:80},()=>'<i></i>').join('');const cells=[...stepsEl.children];let lastPos=-1,planKey='';const plan=new Array(80).fill('');
 function rail(t){
   const p=posAt(t),s=Math.floor(p),q=((s%16)+16)%16;
-  if(q!==lastPos){if(lastPos>=0)cells[lastPos].classList.remove('now');cells[q].classList.add('now');lastPos=q;if(playing){$('#chord').textContent='♪ '+chordAt(s).n;seqOn(ciAt(s))}
+  if(q!==lastPos){for(let r=0;r<5;r++){if(lastPos>=0)cells[r*16+lastPos].classList.remove('now');cells[r*16+q].classList.add('now')}lastPos=q;if(playing){$('#chord').textContent='♪ '+chordAt(s).n;seqOn(ciAt(s))}
     $('#loopst').textContent=playing?loopText(s):''}
-  {let w=0;for(const h of hits){if(h.t<=t){flash[((Math.floor(h.p+1e-6)%16)+16)%16]={u:t+.25,col:h.col}}else hits[w++]=h}hits.length=w}
-  cells.forEach((c,i)=>{const f=flash[i],v=f&&f.u>t?f.col:'';if(c._bg!==v){c._bg=v;c.style.backgroundColor=v}});
+  {let w=0;for(const h of hits){if(h.t<=t){flash[h.ch*16+((Math.floor(h.p+1e-6)%16)+16)%16]={u:t+.25,col:h.col}}else hits[w++]=h}hits.length=w}
+  {const B=Math.floor(p/16)*16,key=B+'|'+S.ch.map(c=>c.tier+'.'+c.off+(c.mute?'m':'')).join(';');
+   if(key!==planKey){planKey=key;plan.fill('');S.ch.forEach((c,i)=>{const P=TIERS[c.tier][0];if(!P||c.mute)return;for(let k=Math.ceil((B-c.off)/P-1e-6);;k++){const L=c.off+k*P;if(L>=B+16-1e-6)break;if(L>=B-1e-6)plan[i*16+Math.floor(L-B+1e-6)]=BALL[i]+'3a'}})}}
+  cells.forEach((c,i)=>{const f=flash[i],on=f&&f.u>t,v=on?f.col:plan[i];if(c._bg!==v){c._bg=v;c.style.transition=on?'none':'';c.style.backgroundColor=v}});
 }
 
 /* ---------- editor & input ---------- */
